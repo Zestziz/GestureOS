@@ -20,8 +20,8 @@ class Hand:
 class HandTracker:
     """Detect up to two hands using MediaPipe's legacy Hands solution."""
 
-    def __init__(self, max_hands: int = 2, detection_confidence: float = 0.6,
-                 tracking_confidence: float = 0.6) -> None:
+    def __init__(self, max_hands: int = 2, detection_confidence: float = 0.45,
+                 tracking_confidence: float = 0.45) -> None:
         if not 1 <= max_hands <= 2:
             raise ValueError("max_hands must be 1 or 2.")
         self._hands = mp.solutions.hands.Hands(
@@ -36,7 +36,13 @@ class HandTracker:
 
     def process(self, frame: np.ndarray) -> list[Hand]:
         """Find hands in a BGR frame and return their 21 landmarks each."""
-        result = self._hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        # Run inference on a smaller copy for faster detection; coordinates stay normalized.
+        height, width = frame.shape[:2]
+        inference_frame = cv2.resize(frame, (width // 2, height // 2),
+                                     interpolation=cv2.INTER_AREA)
+        rgb_frame = cv2.cvtColor(inference_frame, cv2.COLOR_BGR2RGB)
+        rgb_frame.flags.writeable = False
+        result = self._hands.process(rgb_frame)
         self._last_result = result
         found: list[Hand] = []
         if not result.multi_hand_landmarks:
