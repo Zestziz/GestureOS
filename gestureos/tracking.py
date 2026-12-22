@@ -1,0 +1,85 @@
+"""MediaPipe hand detection and landmark extraction."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import mediapipe as mp
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Hand:
+    """One detected hand with 21 normalized (x, y, z) landmarks."""
+
+    landmarks: tuple[tuple[float, float, float], ...]
+    handedness: str
+
+
+class HandTracker:
+    """Detect up to two hands using MediaPipe's legacy Hands solution."""
+
+    def __init__(self, max_hands: int = 2, detection_confidence: float = 0.6,
+                 tracking_confidence: float = 0.6) -> None:
+        if not 1 <= max_hands <= 2:
+            raise ValueError("max_hands must be 1 or 2.")
+        self._hands = mp.solutions.hands.Hands(
+            static_image_mode=False, max_num_hands=max_hands,
+            min_detection_confidence=detection_confidence,
+            min_tracking_confidence=tracking_confidence,
+            model_complexity=0,
+        )
+        self._drawing = mp.solutions.drawing_utils
+        self._connections = mp.solutions.hands.HAND_CONNECTIONS
+        self._last_result = None
+
+    def process(self, frame: np.ndarray) -> list[Hand]:
+        """Find hands in a BGR frame and return their 21 landmarks each."""
+        result = self._hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        self._last_result = result
+        found: list[Hand] = []
+        if not result.multi_hand_landmarks:
+            return found
+        labels = result.multi_handedness or []
+        for index, points in enumerate(result.multi_hand_landmarks):
+            coordinates = tuple((point.x, point.y, point.z) for point in points.landmark)
+            label = labels[index].classification[0].label if index < len(labels) else "Unknown"
+            found.append(Hand(coordinates, label))
+        return found
+
+    def draw(self, frame: np.ndarray) -> np.ndarray:
+        """Draw a high contrast, color coded hand skeleton and hand label."""
+        result = self._last_result
+        if result and result.multi_hand_landmarks:
+            height, width = frame.shape[:2]
+            palette = ((255, 190, 40), (50, 220, 255))
+            labels = result.multi_handedness or []
+            for index, points in enumerate(result.multi_hand_landmarks):
+                color = palette[index % len(palette)]
+                pixels = [(int(p.x * width), int(p.y * height)) for p in points.landmark]
+                for start, end in self._connections:
+                    cv2.line(frame, pixels[start], pixels[end], (20, 25, 30), 6, cv2.LINE_AA)
+                    cv2.line(frame, pixels[start], pixels[end], color, 3, cv2.LINE_AA)
+                for x, y in pixels:
+                    cv2.circle(frame, (x, y), 6, (15, 20, 25), -1, cv2.LINE_AA)
+                    cv2.circle(frame, (x, y), 4, (245, 250, 255), -1, cv2.LINE_AA)
+                    cv2.circle(frame, (x, y), 2, color, -1, cv2.LINE_AA)
+                xs, ys = zip(*pixels)
+                label = labels[index].classification[0].label if index < len(labels) else "Hand"
+                origin = (max(10, min(xs)), max(28, min(ys) - 12))
+                cv2.putText(frame, label, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.58,
+                            (15, 20, 25), 4, cv2.LINE_AA)
+                cv2.putText(frame, label, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.58,
+                            color, 2, cv2.LINE_AA)
+        return frame
+
+    def close(self) -> None:
+        """Release MediaPipe resources."""
+        self._hands.close()
+
+    def __enter__(self) -> HandTracker:
+        return self
+
+    def __exit__(self, exc_type: object, exc_value: object, traceback: object) -> None:
+        self.close()
