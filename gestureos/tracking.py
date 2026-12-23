@@ -33,6 +33,8 @@ class HandTracker:
         self._drawing = mp.solutions.drawing_utils
         self._connections = mp.solutions.hands.HAND_CONNECTIONS
         self._last_result = None
+        self._smoothed: dict[str, tuple[tuple[float, float, float], ...]] = {}
+        self._missing_frames: dict[str, int] = {}
 
     def process(self, frame: np.ndarray) -> list[Hand]:
         """Find hands in a BGR frame and return their 21 landmarks each."""
@@ -46,13 +48,41 @@ class HandTracker:
         self._last_result = result
         found: list[Hand] = []
         if not result.multi_hand_landmarks:
+            self._age_missing(set())
             return found
         labels = result.multi_handedness or []
+        visible: set[str] = set()
         for index, points in enumerate(result.multi_hand_landmarks):
-            coordinates = tuple((point.x, point.y, point.z) for point in points.landmark)
             label = labels[index].classification[0].label if index < len(labels) else "Unknown"
+            visible.add(label)
+            raw = tuple((point.x, point.y, point.z) for point in points.landmark)
+            previous = self._smoothed.get(label)
+            if previous is not None and self._missing_frames.get(label, 0) < 3:
+                movement = sum(
+                    ((point[0] - old[0]) ** 2 + (point[1] - old[1]) ** 2) ** 0.5
+                    for point, old in zip(raw, previous)
+                ) / len(raw)
+                alpha = min(0.85, max(0.30, 0.30 + movement * 8.0))
+                coordinates = tuple(
+                    tuple(old + alpha * (new - old) for old, new in zip(prior, current))
+                    for prior, current in zip(previous, raw)
+                )
+            else:
+                coordinates = raw
+            self._smoothed[label] = coordinates
+            self._missing_frames[label] = 0
             found.append(Hand(coordinates, label))
+        self._age_missing(visible)
         return found
+
+    def _age_missing(self, visible: set[str]) -> None:
+        """Forget stale smoothing history after a short detector dropout."""
+        for label in tuple(self._smoothed):
+            if label not in visible:
+                self._missing_frames[label] = self._missing_frames.get(label, 0) + 1
+                if self._missing_frames[label] > 8:
+                    self._smoothed.pop(label, None)
+                    self._missing_frames.pop(label, None)
 
     def draw(self, frame: np.ndarray) -> np.ndarray:
         """Draw a high contrast, color coded hand skeleton and hand label."""
