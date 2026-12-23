@@ -1,9 +1,9 @@
 # GestureOS
 
-Foundation for real-time webcam hand tracking. Camera capture is isolated in
-`gestureos.camera`; MediaPipe detection and landmark extraction live in
-`gestureos.tracking`; `gestureos.app` composes them into a preview. Each detected
-hand exposes 21 normalized `(x, y, z)` points and a handedness label.
+Foundation for real-time webcam hand tracking and finger state detection.
+Camera capture is isolated in `gestureos.camera`; MediaPipe detection and
+landmark extraction live in `gestureos.tracking`; independent finger geometry
+lives in `gestureos.recognition.finger_detector`.
 
 ## Run
 
@@ -18,11 +18,16 @@ python -m gestureos.app
 ```
 
 Press `q` or Escape to quit. If `py -3.12` is unavailable, install Python 3.12
-first. This foundation does not include desktop controls or a separate GUI.
+first. The preview shows each hand's handedness, five finger states, and raised
+finger count.
 
 ## Quick checks
 
-Confirm imports with `python -c "from gestureos.camera import Camera; from gestureos.tracking import HandTracker; print('imports ok')"`.
-Then run the app with the webcam available: show one hand and then two hands,
-confirm landmarks and FPS appear, and quit with `q`. Camera errors are reported
-and camera/tracker resources are released when the application exits.
+Run geometry tests with `python -m unittest discover -s tests -v`. They cover
+individual fingers, counts from one through five for both handedness labels,
+rigid 3D rotation, and invalid landmarks. For a webcam check, run the app, show
+one and then two hands, and try fingers curled and extended. Recognition uses
+3D joint angles and wrist-relative reach, so it handles rotated hands better
+than screen-axis checks. Very side-on views, heavy occlusion, motion blur, and
+landmarks close to the extension thresholds can still make a finger ambiguous;
+ambiguous or malformed input is classified DOWN.
