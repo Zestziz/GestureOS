@@ -40,12 +40,12 @@ class GestureRecognizerTests(unittest.TestCase):
     def test_all_eight_gestures(self) -> None:
         cases = (
             (pose(), set(FINGERS), "OPEN_PALM"),
-            (pose(), set(), "FIST"),
+            (pose((-0.3, 0.4, 0)), set(), "FIST"),
             (pose(), {"Index"}, "POINT"),
             (pose(), {"Index", "Middle"}, "PEACE_SIGN"),
-            (pose((-0.5, 1.6, 0)), {"Thumb"}, "THUMBS_UP"),
-            (pose((-0.5, -1.0, 0)), {"Thumb"}, "THUMBS_DOWN"),
-            (pose((-0.5, -1.0, 0)), set(), "THUMBS_DOWN"),
+            (pose((-0.5, -1.0, 0)), {"Thumb"}, "THUMBS_UP"),
+            (pose((-0.5, 1.6, 0)), {"Thumb"}, "THUMBS_DOWN"),
+            (pose((-0.5, 1.6, 0)), set(), "THUMBS_DOWN"),
             (pose(pinch=True), {"Thumb", "Index"}, "PINCH"),
             (pose(), {"Index", "Middle", "Ring"}, "THREE_FINGERS"),
         )
@@ -59,7 +59,8 @@ class GestureRecognizerTests(unittest.TestCase):
     def test_transitions_are_independent(self) -> None:
         sequence = [set(), {"Index"}, {"Index", "Middle"}, set(FINGERS)]
         expected = ["FIST", "POINT", "PEACE_SIGN", "OPEN_PALM"]
-        actual = [recognize_gesture(pose(), "Left", result(states)).name for states in sequence]
+        actual = [recognize_gesture(pose((-0.3, 0.4, 0)) if not states else pose(),
+                                    "Left", result(states)).name for states in sequence]
         self.assertEqual(actual, expected)
 
     def test_pointing_and_counting_with_thumb_open(self) -> None:

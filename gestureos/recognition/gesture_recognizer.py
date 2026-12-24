@@ -66,9 +66,16 @@ def recognize_gesture(
         "raised_fingers": fingers.raised_count,
         "pinch_ratio": round(pinch_ratio, 3),
     }
+    curled_fingers = _four_fingers_curled(points, palm_size)
+    metadata["curled_fingers"] = curled_fingers
     # Prioritize an actual thumb-index contact over extension pattern.
     if pinch_ratio < 0.34:
         return GestureResult("PINCH", handedness, min(0.99, 0.90 + (0.34 - pinch_ratio)), metadata)
+
+    # Fist geometry is more reliable than the thumb state: the thumb commonly
+    # rests across the curled fingers and may be reported as extended.
+    if curled_fingers:
+        return GestureResult("FIST", handedness, 0.94, metadata)
 
     if raised == {"Thumb", "Index", "Middle", "Ring", "Pinky"}:
         return GestureResult("OPEN_PALM", handedness, 0.96, metadata)
@@ -85,22 +92,20 @@ def recognize_gesture(
     other_fingers_down = not (raised - {"Thumb"})
     thumb_angle = _joint_angle(points[2], points[3], points[4])
     if other_fingers_down and thumb_angle is not None and thumb_angle >= 132:
-        # Palm axis is wrist -> middle MCP. Project thumb direction onto it;
-        # positive points toward the fingertips, negative toward the wrist.
-        axis = [points[9][i] - points[0][i] for i in range(3)]
+        # Prefer the image's vertical axis for the semantic up/down direction.
+        # Fall back to the palm axis if the thumb is nearly horizontal onscreen.
         thumb = [points[4][i] - points[2][i] for i in range(3)]
-        axis_len = sqrt(sum(value * value for value in axis))
         thumb_len = sqrt(sum(value * value for value in thumb))
-        if axis_len < 1e-6 or thumb_len < 1e-6:
+        if thumb_len < 1e-6:
             return unknown(reason="ambiguous_thumb_axis", **metadata)
-        alignment = sum(a * b for a, b in zip(axis, thumb)) / (axis_len * thumb_len)
-        metadata["thumb_axis_alignment"] = round(alignment, 3)
-        if alignment >= 0.40 and "Thumb" in raised:
-            return GestureResult("THUMBS_UP", handedness, min(0.94, 0.70 + alignment * 0.25), metadata)
-        if alignment <= -0.40:
-            return GestureResult("THUMBS_DOWN", handedness, min(0.94, 0.70 - alignment * 0.25), metadata)
-        if abs(alignment) < 0.40:
-            return unknown(reason="thumb_not_aligned", **metadata)
+        vertical_alignment = (points[2][1] - points[4][1]) / thumb_len
+        metadata["thumb_vertical_alignment"] = round(vertical_alignment, 3)
+        if vertical_alignment >= 0.60:
+            return GestureResult("THUMBS_UP", handedness,
+                                 min(0.94, 0.70 + vertical_alignment * 0.25), metadata)
+        if vertical_alignment <= -0.60:
+            return GestureResult("THUMBS_DOWN", handedness,
+                                 min(0.94, 0.70 - vertical_alignment * 0.25), metadata)
 
     if not raised:
         return GestureResult("FIST", handedness, 0.94, metadata)
@@ -118,6 +123,18 @@ def _joint_angle(a: Point, joint: Point, c: Point) -> float | None:
         return None
     cosine = sum(x * y for x, y in zip(first, second)) / (first_len * second_len)
     return degrees(acos(max(-1.0, min(1.0, cosine))))
+
+
+def _four_fingers_curled(points: Sequence[Point], palm_size: float) -> bool:
+    """Detect a fist from four fingertip curls, robust to thumb placement."""
+    wrist = points[0]
+    for mcp, pip, dip, tip in ((5, 6, 7, 8), (9, 10, 11, 12),
+                               (13, 14, 15, 16), (17, 18, 19, 20)):
+        angle = _joint_angle(points[mcp], points[pip], points[dip])
+        reach = _distance(points[tip], wrist) / palm_size
+        if angle is None or angle > 155 or reach > 1.65:
+            return False
+    return True
 
 
 class GestureRecognizer:

@@ -63,7 +63,9 @@ def detect_fingers(landmarks: Sequence[Point], handedness: str = "Unknown") -> F
                                         (8, 12, 16, 20)):
         pip_angle = _joint_angle(points[mcp], points[pip], points[dip])
         dip_angle = _joint_angle(points[pip], points[dip], points[tip])
-        reaches = _distance(points[tip], wrist) > _distance(points[pip], wrist) * 1.04
+        # Compare fingertip reach with its MCP (finger base), not the PIP.
+        # A curled fist may still put the tip farther from the wrist than PIP.
+        reaches = _distance(points[tip], wrist) > _distance(points[mcp], wrist) * 1.12
         states[name] = "UP" if pip_angle is not None and dip_angle is not None \
             and pip_angle >= 140 and dip_angle >= 135 and reaches else "DOWN"
 
