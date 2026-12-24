@@ -84,7 +84,7 @@ def recognize_gesture(
 
     other_fingers_down = not (raised - {"Thumb"})
     thumb_angle = _joint_angle(points[2], points[3], points[4])
-    if other_fingers_down and thumb_angle is not None and thumb_angle >= 145:
+    if other_fingers_down and thumb_angle is not None and thumb_angle >= 132:
         # Palm axis is wrist -> middle MCP. Project thumb direction onto it;
         # positive points toward the fingertips, negative toward the wrist.
         axis = [points[9][i] - points[0][i] for i in range(3)]
@@ -95,11 +95,11 @@ def recognize_gesture(
             return unknown(reason="ambiguous_thumb_axis", **metadata)
         alignment = sum(a * b for a, b in zip(axis, thumb)) / (axis_len * thumb_len)
         metadata["thumb_axis_alignment"] = round(alignment, 3)
-        if alignment >= 0.55 and "Thumb" in raised:
+        if alignment >= 0.40 and "Thumb" in raised:
             return GestureResult("THUMBS_UP", handedness, min(0.94, 0.70 + alignment * 0.25), metadata)
-        if alignment <= -0.55:
+        if alignment <= -0.40:
             return GestureResult("THUMBS_DOWN", handedness, min(0.94, 0.70 - alignment * 0.25), metadata)
-        if abs(alignment) < 0.55:
+        if abs(alignment) < 0.40:
             return unknown(reason="thumb_not_aligned", **metadata)
 
     if not raised:

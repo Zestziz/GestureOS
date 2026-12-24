@@ -62,7 +62,7 @@ class HandTracker:
                     ((point[0] - old[0]) ** 2 + (point[1] - old[1]) ** 2) ** 0.5
                     for point, old in zip(raw, previous)
                 ) / len(raw)
-                alpha = min(0.90, max(0.25, 0.25 + movement * 10.0))
+                alpha = min(0.90, max(0.20, 0.20 + movement * 8.0))
                 coordinates = tuple(
                     tuple(old + alpha * (new - old) for old, new in zip(prior, current))
                     for prior, current in zip(previous, raw)
@@ -84,8 +84,8 @@ class HandTracker:
                     self._smoothed.pop(label, None)
                     self._missing_frames.pop(label, None)
 
-    def draw(self, frame: np.ndarray) -> np.ndarray:
-        """Draw a high contrast, color coded hand skeleton and hand label."""
+    def draw(self, frame: np.ndarray, hands: list[Hand] | None = None) -> np.ndarray:
+        """Draw the smoothed hand skeleton and handedness labels."""
         result = self._last_result
         if result and result.multi_hand_landmarks:
             height, width = frame.shape[:2]
@@ -93,7 +93,13 @@ class HandTracker:
             labels = result.multi_handedness or []
             for index, points in enumerate(result.multi_hand_landmarks):
                 color = palette[index % len(palette)]
-                pixels = [(int(p.x * width), int(p.y * height)) for p in points.landmark]
+                if hands is not None and index < len(hands):
+                    pixels = [(int(point[0] * width), int(point[1] * height))
+                              for point in hands[index].landmarks]
+                    label = hands[index].handedness
+                else:
+                    pixels = [(int(p.x * width), int(p.y * height)) for p in points.landmark]
+                    label = labels[index].classification[0].label if index < len(labels) else "Hand"
                 for start, end in self._connections:
                     cv2.line(frame, pixels[start], pixels[end], (20, 25, 30), 6, cv2.LINE_AA)
                     cv2.line(frame, pixels[start], pixels[end], color, 3, cv2.LINE_AA)
@@ -102,7 +108,6 @@ class HandTracker:
                     cv2.circle(frame, (x, y), 4, (245, 250, 255), -1, cv2.LINE_AA)
                     cv2.circle(frame, (x, y), 2, color, -1, cv2.LINE_AA)
                 xs, ys = zip(*pixels)
-                label = labels[index].classification[0].label if index < len(labels) else "Hand"
                 origin = (max(10, min(xs)), max(28, min(ys) - 12))
                 cv2.putText(frame, label, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.58,
                             (15, 20, 25), 4, cv2.LINE_AA)

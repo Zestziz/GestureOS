@@ -16,13 +16,13 @@ def main() -> None:
     """Capture frames, track hands, and show landmarks with live FPS."""
     try:
         with Camera() as camera, HandTracker() as tracker:
-            gesture_recognizer = GestureRecognizer(window=3, votes_required=2)
+            gesture_recognizer = GestureRecognizer(window=5, votes_required=3)
             previous = time.perf_counter()
             smoothed_fps = 0.0
             while True:
                 frame = camera.read()
                 hands = tracker.process(frame)
-                tracker.draw(frame)
+                tracker.draw(frame, hands)
                 now = time.perf_counter()
                 instant_fps = 1.0 / max(now - previous, 1e-9)
                 smoothed_fps = instant_fps if smoothed_fps == 0 else 0.88 * smoothed_fps + 0.12 * instant_fps
