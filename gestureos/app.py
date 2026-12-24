@@ -8,6 +8,7 @@ import cv2
 
 from gestureos.camera import Camera
 from gestureos.recognition.finger_detector import detect_fingers
+from gestureos.recognition.gesture_recognizer import recognize_gesture
 from gestureos.tracking import HandTracker
 
 
@@ -25,21 +26,39 @@ def main() -> None:
                 instant_fps = 1.0 / max(now - previous, 1e-9)
                 smoothed_fps = instant_fps if smoothed_fps == 0 else 0.88 * smoothed_fps + 0.12 * instant_fps
                 previous = now
-                cv2.rectangle(frame, (12, 12), (190, 58), (22, 27, 34), -1)
-                cv2.putText(frame, f"GESTUREOS  |  {smoothed_fps:.0f} FPS", (23, 42),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.57, (110, 235, 175), 2, cv2.LINE_AA)
+                panel_width = min(356, frame.shape[1] - 24)
+                panel_x = frame.shape[1] - panel_width - 12
+                header = frame[12:58, panel_x:panel_x + panel_width]
+                if header.size:
+                    tint = header.copy()
+                    cv2.rectangle(tint, (0, 0), (panel_width - 1, 45), (23, 30, 39), -1)
+                    cv2.addWeighted(tint, 0.84, header, 0.16, 0, header)
+                    cv2.putText(frame, f"GESTUREOS     {smoothed_fps:.0f} FPS",
+                                (panel_x + 15, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.62,
+                                (125, 240, 190), 2, cv2.LINE_AA)
                 for index, hand in enumerate(hands):
                     result = detect_fingers(hand.landmarks, hand.handedness)
-                    top = 76 + index * 116
-                    cv2.rectangle(frame, (12, top), (310, top + 104), (22, 27, 34), -1)
-                    cv2.putText(frame, f"{result.handedness} hand  |  {result.raised_count}/5 UP",
-                                (22, top + 25), cv2.FONT_HERSHEY_SIMPLEX, 0.58,
-                                (110, 235, 175), 2, cv2.LINE_AA)
-                    summary = "  ".join(f"{name[:1]}:{state}" for name, state in result.states.items())
-                    cv2.putText(frame, summary, (22, top + 59), cv2.FONT_HERSHEY_SIMPLEX,
-                                0.48, (235, 240, 245), 1, cv2.LINE_AA)
-                    cv2.putText(frame, "Thumb  Index  Middle  Ring  Pinky", (22, top + 84),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.38, (160, 170, 180), 1, cv2.LINE_AA)
+                    gesture = recognize_gesture(hand.landmarks, hand.handedness, result)
+                    top = 70 + index * 106
+                    x1, x2 = panel_x, panel_x + panel_width
+                    card = frame[top:top + 94, x1:x2]
+                    if card.size:
+                        tint = card.copy()
+                        cv2.rectangle(tint, (0, 0), (panel_width - 1, 93), (23, 30, 39), -1)
+                        cv2.addWeighted(tint, 0.82, card, 0.18, 0, card)
+                        cv2.rectangle(frame, (x1, top), (x2 - 1, top + 93),
+                                      (70, 82, 94), 1, cv2.LINE_AA)
+                    title = f"{result.handedness.upper()}  |  {gesture.name}"
+                    cv2.putText(frame, title, (x1 + 13, top + 25),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.54, (125, 240, 190), 2, cv2.LINE_AA)
+                    cv2.putText(frame, f"{result.raised_count}/5 raised  |  {gesture.confidence:.0%}",
+                                (x1 + 13, top + 46), cv2.FONT_HERSHEY_SIMPLEX,
+                                0.42, (210, 220, 230), 1, cv2.LINE_AA)
+                    for finger_index, (name, state) in enumerate(result.states.items()):
+                        color = (125, 240, 190) if state == "UP" else (160, 170, 184)
+                        cv2.putText(frame, f"{name[:1]} {state}",
+                                    (x1 + 13 + finger_index * 67, top + 78),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, color, 1, cv2.LINE_AA)
                 cv2.imshow("GestureOS - Hand Tracking", frame)
                 if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                     break

@@ -62,7 +62,7 @@ class HandTracker:
                     ((point[0] - old[0]) ** 2 + (point[1] - old[1]) ** 2) ** 0.5
                     for point, old in zip(raw, previous)
                 ) / len(raw)
-                alpha = min(0.85, max(0.30, 0.30 + movement * 8.0))
+                alpha = min(0.90, max(0.25, 0.25 + movement * 10.0))
                 coordinates = tuple(
                     tuple(old + alpha * (new - old) for old, new in zip(prior, current))
                     for prior, current in zip(previous, raw)
