@@ -8,7 +8,7 @@ import cv2
 
 from gestureos.camera import Camera
 from gestureos.recognition.finger_detector import detect_fingers
-from gestureos.recognition.gesture_recognizer import recognize_gesture
+from gestureos.recognition.gesture_recognizer import GestureRecognizer
 from gestureos.tracking import HandTracker
 
 
@@ -16,6 +16,7 @@ def main() -> None:
     """Capture frames, track hands, and show landmarks with live FPS."""
     try:
         with Camera() as camera, HandTracker() as tracker:
+            gesture_recognizer = GestureRecognizer(window=3, votes_required=2)
             previous = time.perf_counter()
             smoothed_fps = 0.0
             while True:
@@ -38,7 +39,7 @@ def main() -> None:
                                 (125, 240, 190), 2, cv2.LINE_AA)
                 for index, hand in enumerate(hands):
                     result = detect_fingers(hand.landmarks, hand.handedness)
-                    gesture = recognize_gesture(hand.landmarks, hand.handedness, result)
+                    gesture = gesture_recognizer.recognize(hand.landmarks, hand.handedness, result)
                     top = 70 + index * 106
                     x1, x2 = panel_x, panel_x + panel_width
                     card = frame[top:top + 94, x1:x2]

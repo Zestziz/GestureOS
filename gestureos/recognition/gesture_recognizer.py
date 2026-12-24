@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections import deque
 from math import acos, degrees, isfinite, sqrt
 from typing import Mapping, Sequence
 
@@ -71,11 +72,14 @@ def recognize_gesture(
 
     if raised == {"Thumb", "Index", "Middle", "Ring", "Pinky"}:
         return GestureResult("OPEN_PALM", handedness, 0.96, metadata)
-    if raised == {"Index"}:
+    # Thumb posture varies naturally for pointing and counting poses. Match the
+    # three non-thumb fingers exactly instead of rejecting those common forms.
+    if raised <= {"Index", "Thumb"} and "Index" in raised:
         return GestureResult("POINT", handedness, 0.90, metadata)
-    if raised == {"Index", "Middle"}:
+    if raised <= {"Index", "Middle", "Thumb"} and {"Index", "Middle"} <= raised:
         return GestureResult("PEACE_SIGN", handedness, 0.92, metadata)
-    if raised == {"Index", "Middle", "Ring"}:
+    if raised <= {"Index", "Middle", "Ring", "Thumb"} \
+            and {"Index", "Middle", "Ring"} <= raised:
         return GestureResult("THREE_FINGERS", handedness, 0.90, metadata)
 
     other_fingers_down = not (raised - {"Thumb"})
@@ -114,3 +118,33 @@ def _joint_angle(a: Point, joint: Point, c: Point) -> float | None:
         return None
     cosine = sum(x * y for x, y in zip(first, second)) / (first_len * second_len)
     return degrees(acos(max(-1.0, min(1.0, cosine))))
+
+
+class GestureRecognizer:
+    """Small per-hand temporal vote that reduces one-frame gesture flicker."""
+
+    def __init__(self, window: int = 3, votes_required: int = 2) -> None:
+        if window < 1 or not 1 <= votes_required <= window:
+            raise ValueError("votes_required must be between 1 and window.")
+        self._window = window
+        self._votes_required = votes_required
+        self._history: dict[str, deque[GestureResult]] = {}
+
+    def recognize(self, landmarks: Sequence[Point], handedness: str = "Unknown",
+                  finger_result: FingerResult | None = None) -> GestureResult:
+        """Return a temporally stabilized result for one hand."""
+        current = recognize_gesture(landmarks, handedness, finger_result)
+        history = self._history.setdefault(handedness, deque(maxlen=self._window))
+        history.append(current)
+        counts: dict[str, int] = {}
+        for result in history:
+            counts[result.name] = counts.get(result.name, 0) + 1
+        winner, votes = max(counts.items(), key=lambda item: item[1])
+        if votes < self._votes_required:
+            return GestureResult("UNKNOWN", handedness, 0.0,
+                                 {"reason": "stabilizing", "candidate": current.name,
+                                  "votes": votes, "window": self._window})
+        latest = next(item for item in reversed(history) if item.name == winner)
+        return GestureResult(latest.name, handedness, latest.confidence,
+                             {**latest.metadata, "stability_votes": votes,
+                              "stability_window": self._window})

@@ -63,15 +63,15 @@ def detect_fingers(landmarks: Sequence[Point], handedness: str = "Unknown") -> F
                                         (8, 12, 16, 20)):
         pip_angle = _joint_angle(points[mcp], points[pip], points[dip])
         dip_angle = _joint_angle(points[pip], points[dip], points[tip])
-        reaches = _distance(points[tip], wrist) > _distance(points[pip], wrist) * 1.08
+        reaches = _distance(points[tip], wrist) > _distance(points[pip], wrist) * 1.04
         states[name] = "UP" if pip_angle is not None and dip_angle is not None \
-            and pip_angle >= 150 and dip_angle >= 145 and reaches else "DOWN"
+            and pip_angle >= 140 and dip_angle >= 135 and reaches else "DOWN"
 
     # Thumb extension is assessed at IP and by reach from its MCP, independent
     # of whether it points left or right in the image.
     thumb_angle = _joint_angle(points[2], points[3], points[4])
-    thumb_up = (thumb_angle is not None and thumb_angle >= 145
-                and _distance(points[4], wrist) > _distance(points[2], wrist) * 1.12)
+    thumb_up = (thumb_angle is not None and thumb_angle >= 140
+                and _distance(points[4], wrist) > _distance(points[2], wrist) * 1.08)
     states["Thumb"] = "UP" if thumb_up else "DOWN"
     ordered = {name: states[name] for name in FINGERS}
     return FingerResult(handedness, ordered, sum(state == "UP" for state in ordered.values()))

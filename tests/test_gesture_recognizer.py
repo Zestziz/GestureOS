@@ -4,7 +4,7 @@ import math
 import unittest
 
 from gestureos.recognition.finger_detector import FINGERS, FingerResult
-from gestureos.recognition.gesture_recognizer import recognize_gesture
+from gestureos.recognition.gesture_recognizer import GestureRecognizer, recognize_gesture
 
 
 def pose(thumb_tip: tuple[float, float, float] = (-0.5, 1.6, 0.0),
@@ -61,6 +61,25 @@ class GestureRecognizerTests(unittest.TestCase):
         expected = ["FIST", "POINT", "PEACE_SIGN", "OPEN_PALM"]
         actual = [recognize_gesture(pose(), "Left", result(states)).name for states in sequence]
         self.assertEqual(actual, expected)
+
+    def test_pointing_and_counting_with_thumb_open(self) -> None:
+        patterns = (
+            ({"Thumb", "Index"}, "POINT"),
+            ({"Thumb", "Index", "Middle"}, "PEACE_SIGN"),
+            ({"Thumb", "Index", "Middle", "Ring"}, "THREE_FINGERS"),
+        )
+        for fingers, expected in patterns:
+            self.assertEqual(recognize_gesture(pose(), "Right", result(fingers)).name, expected)
+
+    def test_temporal_vote_stabilizes_without_cross_hand_leak(self) -> None:
+        recognizer = GestureRecognizer(window=3, votes_required=2)
+        points = pose()
+        first = recognizer.recognize(points, "Left", result({"Index"}, "Left"))
+        second = recognizer.recognize(points, "Left", result({"Index"}, "Left"))
+        right = recognizer.recognize(points, "Right", result({"Index", "Middle"}, "Right"))
+        self.assertEqual(first.name, "UNKNOWN")
+        self.assertEqual(second.name, "POINT")
+        self.assertEqual(right.name, "UNKNOWN")
 
     def test_hands_scale_and_rotation(self) -> None:
         for hand in ("Left", "Right"):
