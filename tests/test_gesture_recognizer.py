@@ -27,6 +27,20 @@ def result(raised: set[str], hand: str = "Left") -> FingerResult:
     return FingerResult(hand, {name: "UP" if name in raised else "DOWN" for name in FINGERS}, len(raised))
 
 
+def curled_hand(thumb_tip: tuple[float, float, float]) -> list[tuple[float, float, float]]:
+    points = pose(thumb_tip)
+    for x, ids in zip((-1.2, -0.4, 0.4, 1.2),
+                      ((5, 6, 7, 8), (9, 10, 11, 12),
+                       (13, 14, 15, 16), (17, 18, 19, 20))):
+        mcp, pip, dip, tip = ids
+        points[mcp] = (x, 1.0, 0.0)
+        points[pip] = (x, 2.0, 0.0)
+        points[dip] = (x + 0.6, 1.8, 0.0)
+        points[tip] = (x + 0.7, 1.4, 0.0)
+    points[9] = (0.0, 1.0, 0.0)
+    return points
+
+
 def rotate_and_scale(points: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
     output = []
     angle = 1.1
@@ -71,6 +85,13 @@ class GestureRecognizerTests(unittest.TestCase):
         )
         for fingers, expected in patterns:
             self.assertEqual(recognize_gesture(pose(), "Right", result(fingers)).name, expected)
+
+    def test_thumb_directions_override_curled_fist_shape(self) -> None:
+        up = recognize_gesture(curled_hand((-0.5, -0.8, 0)), "Left", result({"Thumb"}))
+        down = recognize_gesture(curled_hand((-0.5, 1.8, 0)), "Left", result(set()))
+        fist = recognize_gesture(curled_hand((-0.2, 0.5, 0)), "Left", result(set()))
+        self.assertEqual([up.name, down.name, fist.name],
+                         ["THUMBS_UP", "THUMBS_DOWN", "FIST"])
 
     def test_temporal_vote_stabilizes_without_cross_hand_leak(self) -> None:
         recognizer = GestureRecognizer(window=3, votes_required=2)

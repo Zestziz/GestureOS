@@ -68,13 +68,16 @@ def recognize_gesture(
     }
     curled_fingers = _four_fingers_curled(points, palm_size)
     metadata["curled_fingers"] = curled_fingers
+    thumb_vertical_alignment = _thumb_vertical_alignment(points)
+    metadata["thumb_vertical_alignment"] = round(thumb_vertical_alignment, 3)
     # Prioritize an actual thumb-index contact over extension pattern.
     if pinch_ratio < 0.34:
         return GestureResult("PINCH", handedness, min(0.99, 0.90 + (0.34 - pinch_ratio)), metadata)
 
     # Fist geometry is more reliable than the thumb state: the thumb commonly
     # rests across the curled fingers and may be reported as extended.
-    if curled_fingers:
+    thumb_is_vertical = abs(thumb_vertical_alignment) >= 0.60
+    if curled_fingers and not thumb_is_vertical:
         return GestureResult("FIST", handedness, 0.94, metadata)
 
     if raised == {"Thumb", "Index", "Middle", "Ring", "Pinky"}:
@@ -94,12 +97,9 @@ def recognize_gesture(
     if other_fingers_down and thumb_angle is not None and thumb_angle >= 132:
         # Prefer the image's vertical axis for the semantic up/down direction.
         # Fall back to the palm axis if the thumb is nearly horizontal onscreen.
-        thumb = [points[4][i] - points[2][i] for i in range(3)]
-        thumb_len = sqrt(sum(value * value for value in thumb))
-        if thumb_len < 1e-6:
+        if _distance(points[4], points[2]) < 1e-6:
             return unknown(reason="ambiguous_thumb_axis", **metadata)
-        vertical_alignment = (points[2][1] - points[4][1]) / thumb_len
-        metadata["thumb_vertical_alignment"] = round(vertical_alignment, 3)
+        vertical_alignment = thumb_vertical_alignment
         if vertical_alignment >= 0.60:
             return GestureResult("THUMBS_UP", handedness,
                                  min(0.94, 0.70 + vertical_alignment * 0.25), metadata)
@@ -135,6 +135,14 @@ def _four_fingers_curled(points: Sequence[Point], palm_size: float) -> bool:
         if angle is None or angle > 155 or reach > 1.65:
             return False
     return True
+
+
+def _thumb_vertical_alignment(points: Sequence[Point]) -> float:
+    """Return signed thumb direction against screen vertical (up is positive)."""
+    thumb_len = _distance(points[2], points[4])
+    if thumb_len < 1e-6:
+        return 0.0
+    return (float(points[2][1]) - float(points[4][1])) / thumb_len
 
 
 class GestureRecognizer:
